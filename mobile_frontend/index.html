@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <title>Dandy</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+</head>
+<body>
+    <!-- Main App Container -->
+    <div class="app-container">
+        <!-- Status Bar (iOS style) -->
+        <div class="status-bar">
+            <span class="time">12:23</span>
+            <div class="status-icons">
+                <span class="status-dot"></span>
+                <span class="signal">●●●●</span>
+                <span class="network">LTE</span>
+                <span class="battery">100%</span>
+            </div>
+        </div>
+
+        <!-- Main Photo View (Locket-style) -->
+        <main class="photo-view" id="photoView">
+            <!-- Header -->
+            <header class="photo-header">
+                <h2 class="send-to">Send to...</h2>
+            </header>
+
+            <!-- Photo Container -->
+            <div class="photo-container">
+                <div class="photo-frame" id="photoFrame">
+                    <img id="mainPhoto" src="" alt="Photo" class="hidden">
+                    <div class="empty-photo" id="emptyPhoto">
+                        <div class="empty-icon">📸</div>
+                        <p>Take a photo to get started</p>
+                    </div>
+                    <!-- Add Message Button Overlay -->
+                    <button class="add-message-btn" id="addMessageBtn">
+                        Add a message
+                    </button>
+                </div>
+            </div>
+
+            <!-- Action Bar -->
+            <div class="action-bar">
+                <button class="action-btn" id="cancelBtn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <button class="action-btn send-btn" id="sendBtn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                </button>
+                <button class="action-btn" id="downloadBtn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Contact Suggestions -->
+            <div class="contacts-section">
+                <div class="contacts-scroll" id="contactsScroll">
+                    <!-- Contacts will be dynamically added here -->
+                    <div class="contact-item selected" data-contact="all">
+                        <div class="contact-avatar">All</div>
+                        <span class="contact-name">All</span>
+                    </div>
+                    <div class="contact-item" data-contact="bae">
+                        <div class="contact-avatar">MB</div>
+                        <span class="contact-name">My Bae...</span>
+                    </div>
+                    <div class="contact-item" data-contact="wake">
+                        <div class="contact-avatar">IW</div>
+                        <span class="contact-name">I wake up</span>
+                    </div>
+                    <div class="contact-item" data-contact="daniel">
+                        <div class="contact-avatar">D</div>
+                        <span class="contact-name">Daniel...</span>
+                    </div>
+                    <div class="contact-item" data-contact="ja">
+                        <div class="contact-avatar">J</div>
+                        <span class="contact-name">Ja</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Camera Button (Floating) -->
+        <button class="camera-fab" id="cameraBtn" title="Take Photo">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+        </button>
+
+        <!-- Hidden File Input -->
+        <input type="file" id="fileInput" accept="image/*" capture="environment" style="display: none;">
+
+        <!-- Message Input Modal -->
+        <div class="modal hidden" id="messageModal">
+            <div class="modal-content message-modal">
+                <div class="modal-header">
+                    <h3>Add a message</h3>
+                    <button class="close-btn" id="closeMessageModal">&times;</button>
+                </div>
+                <textarea 
+                    id="messageInput" 
+                    placeholder="Type your message..."
+                    rows="4"
+                ></textarea>
+                <div class="modal-actions">
+                    <button class="btn-secondary" id="cancelMessageBtn">Cancel</button>
+                    <button class="btn-primary" id="saveMessageBtn">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notifications -->
+        <div class="toast hidden" id="toast">
+            <span id="toastMessage"></span>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
