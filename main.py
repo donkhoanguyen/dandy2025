@@ -10,8 +10,10 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
 
-from ingestion import create_ingestion_graph
-from quests import create_quest_graph
+# Direct agent imports - no LangGraph
+from ingestion.agents.ingestion_agent import IngestionAgent
+from ingestion.agents.memory_agent import MemoryAgent
+from ingestion.form_generator import generate_form_data, form_data_to_entities
 
 app = FastAPI(title="Relationship Quest Agent")
 
@@ -24,51 +26,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize LangGraph workflows (lazy loading to handle import errors)
-ingestion_app = None
-quest_app = None
-
-def get_ingestion_app():
-    """Lazy load ingestion graph"""
-    global ingestion_app
-    if ingestion_app is None:
-        try:
-            ingestion_app = create_ingestion_graph()
-        except Exception as e:
-            print(f"Warning: Could not create ingestion graph: {e}")
-            # Return a stub app that returns mock data
-            ingestion_app = lambda state: {
-                **state,
-                "kg_update_summary": {
-                    "people_created": 0,
-                    "tasks_created": 0,
-                    "events_created": 0,
-                    "interests_created": 0
-                }
-            }
-    return ingestion_app
-
-def get_quest_app():
-    """Lazy load quest graph"""
-    global quest_app
-    if quest_app is None:
-        try:
-            quest_app = create_quest_graph()
-        except Exception as e:
-            print(f"Warning: Could not create quest graph: {e}")
-            # Return a stub app that returns mock data
-            quest_app = lambda state: {
-                **state,
-                "final_quests": []
-            }
-    return quest_app
-
 
 class MemoryTextRequest(BaseModel):
     """Request model for text-based memory creation"""
     user_id: str
     text: str
     timestamp: Optional[str] = None
+
+
+class ConfirmMemoryRequest(BaseModel):
+    """Request model for confirming reviewed memory"""
+    user_id: str
+    memory_id: str
+    raw_text: str
+    form_data: dict
 
 
 @app.get("/")
@@ -80,73 +51,117 @@ async def root():
 async def create_memory(
     user_id: str = Form(...),
     text: Optional[str] = Form(None),
-    image: Optional[UploadFile] = File(None)
+    image: Optional[UploadFile] = File(None),
+    audio: Optional[UploadFile] = File(None)
 ):
     """
-    Locket-style memory creation: Create a memory from either a photo or text.
+    Locket-style memory creation: Create a memory from photo, text, or voice.
     
     - Send a photo: Upload image file
     - Send text: Provide text in form data
-    - Exactly one of (image, text) must be provided
+    - Send voice: Upload audio file (mp3, m4a, webm, etc.)
+    - Exactly one of (image, text, audio) must be provided
     
     This creates a memory that gets processed to extract relationships,
     events, tasks, and other entities.
     """
-    # Validate that exactly one input is provided
-    if not image and not text:
+    # Count how many inputs are provided
+    input_count = sum([bool(text), bool(image), bool(audio)])
+    
+    if input_count == 0:
         raise HTTPException(
             status_code=400,
-            detail="Either 'image' or 'text' must be provided"
+            detail="Either 'image', 'text', or 'audio' must be provided"
         )
     
-    if image and text:
+    if input_count > 1:
         raise HTTPException(
             status_code=400,
-            detail="Provide either 'image' OR 'text', not both"
+            detail="Provide exactly one of: 'image', 'text', or 'audio'"
         )
     
     # Prepare state
     image_bytes = None
+    audio_bytes = None
+    audio_filename = None
     raw_text = text
     
     if image:
         image_bytes = await image.read()
         raw_text = None
+        print(f"\n📸 [API] Received image upload: {image.filename} ({len(image_bytes)} bytes)")
+    elif audio:
+        audio_bytes = await audio.read()
+        audio_filename = audio.filename or "audio.mp3"
+        raw_text = None
+        print(f"\n🎙️ [API] Received audio upload: {audio_filename} ({len(audio_bytes)} bytes)")
+    elif text:
+        print(f"\n📝 [API] Received text input: {len(text)} characters")
     
-    # Create initial state for ingestion pipeline
-    initial_state = {
-        "user_id": user_id,
-        "raw_text": raw_text,
-        "image_bytes": image_bytes,
-        "timestamp": datetime.now(),
-        "extracted_entities": None,
-        "kg_update_summary": None,
-        "error": None
-    }
+    # Process directly with agents (no LangGraph)
+    print(f"\n{'='*80}")
+    print(f"🚀 [API] Starting ingestion pipeline")
+    print(f"👤 [API] User ID: {user_id}")
+    print(f"📅 [API] Timestamp: {datetime.now()}")
     
-    # Run LangGraph ingestion workflow
-    app_instance = get_ingestion_app()
-    if hasattr(app_instance, 'invoke'):
-        result = app_instance.invoke(initial_state)
-    else:
-        # Stub function
-        result = app_instance(initial_state)
-    
-    if result.get("error"):
+    try:
+        # Step 1: Extract text from input (audio, image, or use raw text)
+        ingestion_agent = IngestionAgent()
+        text = raw_text
+        
+        if audio_bytes:
+            print(f"🎙️ [API] Transcribing audio...")
+            text = ingestion_agent.extract_text_from_audio(audio_bytes, audio_filename)
+        elif image_bytes:
+            print(f"📸 [API] Extracting text from image...")
+            text = ingestion_agent.extract_text_from_image(image_bytes)
+        
+        if not text:
+            raise HTTPException(status_code=400, detail="No text could be extracted from input")
+        
+        print(f"✅ [API] Text extracted: {len(text)} characters")
+        
+        # Step 2: Extract entities from text
+        print(f"🤖 [API] Extracting entities...")
+        extracted_entities = ingestion_agent.process(text)
+        
+        # Step 3: Generate form data for frontend review/editing
+        print(f"📋 [API] Generating form structure...")
+        form_data = generate_form_data(extracted_entities)
+        print(f"✅ [API] Generated form with {len(form_data['fields'])} fields")
+        
+        # Generate memory ID
+        memory_id = f"memory-{datetime.now().timestamp()}"
+        
+        # Determine memory type
+        if image:
+            memory_type = "photo"
+        elif audio:
+            memory_type = "voice"
+        else:
+            memory_type = "text"
+        
+        print(f"✅ [API] Extraction complete! Form ready for review.")
+        print(f"{'='*80}\n")
+        
+        # Return form_data for frontend review (DO NOT store in KG yet)
+        return {
+            "memory_id": memory_id,
+            "created_at": datetime.now().isoformat(),
+            "type": memory_type,
+            "status": "pending_review",
+            "form_data": form_data,
+            "raw_text": text  # Include raw text for confirmation step
+        }
+        
+    except Exception as e:
+        print(f"❌ [API] Error: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return JSONResponse(
             status_code=500,
-            content={"error": result["error"]}
+            content={"error": str(e)}
         )
-    
-    # Return memory creation result
-    summary = result.get("kg_update_summary", {})
-    return {
-        "memory_id": f"memory-{datetime.now().timestamp()}",
-        "created_at": datetime.now().isoformat(),
-        "type": "photo" if image else "text",
-        "status": "created",
-        **summary
-    }
 
 
 # Keep legacy endpoints for backward compatibility
@@ -161,30 +176,32 @@ async def ingest_text(
     Legacy endpoint: Ingest text content and extract entities
     (Use /memories instead for Locket-style memory creation)
     """
-    initial_state = {
-        "user_id": user_id,
-        "raw_text": text,
-        "image_bytes": None,
-        "timestamp": datetime.fromisoformat(timestamp) if timestamp else datetime.now(),
-        "extracted_entities": None,
-        "kg_update_summary": None,
-        "error": None
-    }
-    
-    app_instance = get_ingestion_app()
-    if hasattr(app_instance, 'invoke'):
-        result = app_instance.invoke(initial_state)
-    else:
-        # Stub function
-        result = app_instance(initial_state)
-    
-    if result.get("error"):
+    # Process directly with agents (no LangGraph)
+    try:
+        ingestion_agent = IngestionAgent()
+        
+        if not text:
+            raise HTTPException(status_code=400, detail="No text provided")
+        
+        # Extract entities
+        extracted_entities = ingestion_agent.process(text)
+        
+        # Store in knowledge graph
+        memory_agent = MemoryAgent()
+        summary = memory_agent.process(
+            user_id=user_id,
+            extraction=extracted_entities,
+            raw_text=text,
+            timestamp=datetime.fromisoformat(timestamp) if timestamp else datetime.now()
+        )
+        
+        return summary
+        
+    except Exception as e:
         return JSONResponse(
             status_code=500,
-            content={"error": result["error"]}
+            content={"error": str(e)}
         )
-    
-    return result.get("kg_update_summary", {})
 
 
 @app.post("/ingest/image")
@@ -198,34 +215,36 @@ async def ingest_image(
     """
     image_bytes = await image.read()
     
-    initial_state = {
-        "user_id": user_id,
-        "raw_text": None,
-        "image_bytes": image_bytes,
-        "timestamp": datetime.now(),
-        "extracted_entities": None,
-        "kg_update_summary": None,
-        "error": None
-    }
-    
-    app_instance = get_ingestion_app()
-    if hasattr(app_instance, 'invoke'):
-        result = app_instance.invoke(initial_state)
-    else:
-        # Stub function
-        result = app_instance(initial_state)
-    
-    if result.get("error"):
+    # Process directly with agents (no LangGraph)
+    try:
+        ingestion_agent = IngestionAgent()
+        
+        # Extract text from image
+        extracted_text = ingestion_agent.extract_text_from_image(image_bytes)
+        
+        # Extract entities
+        extracted_entities = ingestion_agent.process(extracted_text)
+        
+        # Store in knowledge graph
+        memory_agent = MemoryAgent()
+        summary = memory_agent.process(
+            user_id=user_id,
+            extraction=extracted_entities,
+            raw_text=extracted_text,
+            timestamp=datetime.now()
+        )
+        
+        return {
+            "status": "ok",
+            "extracted_text_preview": extracted_text[:100],
+            **summary
+        }
+        
+    except Exception as e:
         return JSONResponse(
             status_code=500,
-            content={"error": result["error"]}
+            content={"error": str(e)}
         )
-    
-    return {
-        "status": "ok",
-        "extracted_text_preview": result.get("raw_text", "")[:100],
-        **result.get("kg_update_summary", {})
-    }
 
 
 @app.get("/quests")
@@ -248,24 +267,67 @@ async def get_quests(
         "error": None
     }
     
-    app_instance = get_quest_app()
-    if hasattr(app_instance, 'invoke'):
-        result = app_instance.invoke(initial_state)
-    else:
-        # Stub function
-        result = app_instance(initial_state)
-    
-    if result.get("error"):
-        return JSONResponse(
-            status_code=500,
-            content={"error": result["error"]}
-        )
-    
+    # TODO: Implement quest generation without LangGraph
+    # For now, return empty quests
     return {
         "user_id": user_id,
         "generated_at": datetime.now().isoformat(),
-        "quests": result.get("final_quests", [])
+        "quests": []
     }
+
+
+@app.post("/memories/confirm")
+async def confirm_memory(request: ConfirmMemoryRequest):
+    """
+    Confirm and store a reviewed memory in the knowledge graph.
+    
+    This endpoint accepts reviewed form_data from the frontend after user
+    has reviewed and edited the extracted entities, then stores them in Neo4j.
+    """
+    print(f"\n{'='*80}")
+    print(f"✅ [API] Confirming memory: {request.memory_id}")
+    print(f"👤 [API] User ID: {request.user_id}")
+    print(f"📅 [API] Timestamp: {datetime.now()}")
+    
+    try:
+        # Convert reviewed form_data back to entities
+        print(f"🔄 [API] Converting reviewed form_data to entities...")
+        reviewed_entities = form_data_to_entities(request.form_data)
+        
+        # Count entities
+        people_count = len(reviewed_entities.get("people", []))
+        events_count = len(reviewed_entities.get("events", []))
+        tasks_count = len(reviewed_entities.get("tasks", []))
+        print(f"📊 [API] Reviewed entities: {people_count} people, {events_count} events, {tasks_count} tasks")
+        
+        # Store in knowledge graph
+        print(f"💾 [API] Storing in knowledge graph...")
+        memory_agent = MemoryAgent()
+        summary = memory_agent.process(
+            user_id=request.user_id,
+            extraction=reviewed_entities,
+            raw_text=request.raw_text,
+            timestamp=datetime.now()
+        )
+        
+        print(f"✅ [API] Memory confirmed and stored!")
+        print(f"{'='*80}\n")
+        
+        return {
+            "memory_id": request.memory_id,
+            "status": "confirmed",
+            "confirmed_at": datetime.now().isoformat(),
+            **summary
+        }
+        
+    except Exception as e:
+        print(f"❌ [API] Error confirming memory: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={"error": str(e)}
+        )
 
 
 @app.get("/people")

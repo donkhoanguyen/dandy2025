@@ -121,6 +121,42 @@ class LLMClient:
         except Exception as e:
             raise Exception(f"Vision API call failed: {str(e)}")
     
+    def transcribe_audio(self, audio_bytes: bytes, filename: str = "audio.mp3") -> str:
+        """
+        Transcribe audio using OpenAI Whisper API
+        
+        Args:
+            audio_bytes: Audio file bytes
+            filename: Filename with extension (e.g., "audio.mp3", "audio.m4a", "audio.webm")
+            
+        Returns:
+            Transcribed text string
+        """
+        try:
+            print(f"\n🎤 [WHISPER] Starting transcription for {filename} ({len(audio_bytes)} bytes)")
+            
+            # Save audio bytes to a temporary file-like object
+            import io
+            audio_file = io.BytesIO(audio_bytes)
+            audio_file.name = filename
+            
+            # Call Whisper API
+            print(f"🎤 [WHISPER] Calling OpenAI Whisper API...")
+            transcript = self.client.audio.transcriptions.create(
+                model="whisper-1",
+                file=audio_file,
+                response_format="text"
+            )
+            
+            print(f"✅ [WHISPER] Transcription complete!")
+            print(f"📝 [WHISPER] Transcribed text: {transcript}")
+            print("-" * 80)
+            
+            return transcript
+        except Exception as e:
+            print(f"❌ [WHISPER] Transcription failed: {str(e)}")
+            raise Exception(f"Whisper transcription failed: {str(e)}")
+    
     def extract_entities_from_text(self, text: str, extraction_prompt: str) -> Dict:
         """
         Extract structured entities from text using LLM with JSON mode
@@ -132,7 +168,28 @@ class LLMClient:
         Returns:
             Dict with extracted entities
         """
+        print(f"\n🤖 [ENTITY EXTRACTION] Starting entity extraction from text...")
+        print(f"📄 [ENTITY EXTRACTION] Input text: {text[:200]}{'...' if len(text) > 200 else ''}")
+        print(f"🤖 [ENTITY EXTRACTION] Calling ChatGPT API for entity extraction...")
+        
         user_prompt = f"Extract information from the following text:\n\n{text}"
         
-        return self.call_json(prompt=user_prompt, system_prompt=extraction_prompt)
+        result = self.call_json(prompt=user_prompt, system_prompt=extraction_prompt)
+        
+        print(f"✅ [ENTITY EXTRACTION] Extraction complete!")
+        print(f"👥 [ENTITY EXTRACTION] People found: {len(result.get('people', []))}")
+        print(f"📅 [ENTITY EXTRACTION] Events found: {len(result.get('events', []))}")
+        print(f"✅ [ENTITY EXTRACTION] Tasks found: {len(result.get('tasks', []))}")
+        print(f"🎯 [ENTITY EXTRACTION] Interests found: {len(result.get('interests', []))}")
+        
+        if result.get('people'):
+            print(f"   People: {[p.get('name', 'Unknown') for p in result.get('people', [])]}")
+        if result.get('events'):
+            print(f"   Events: {[e.get('title', 'Unknown') for e in result.get('events', [])]}")
+        if result.get('tasks'):
+            print(f"   Tasks: {[t.get('description', 'Unknown') for t in result.get('tasks', [])]}")
+        
+        print("-" * 80)
+        
+        return result
 

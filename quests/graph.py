@@ -1,10 +1,13 @@
 """
 LangGraph workflow for Quest Generation Pipeline
 Relationship Analyst → Quest Generator → Message Coach
+
+NOTE: LangGraph removed - this file is kept for reference but not used.
+Use agents directly instead.
 """
 
 from typing import TypedDict, List, Optional
-from langgraph.graph import StateGraph, END
+# from langgraph.graph import StateGraph, END  # LangGraph removed
 
 from .agents.relationship_analyst import RelationshipAnalyst
 from .agents.quest_generator import QuestGenerator
@@ -80,19 +83,24 @@ def message_coach_node(state: QuestState) -> QuestState:
 
 
 def create_quest_graph():
-    """Create and compile the quest generation LangGraph workflow"""
-    graph = StateGraph(QuestState)
+    """Create and compile the quest generation LangGraph workflow
     
-    # Add nodes
-    graph.add_node("relationship_analyst", relationship_analyst_node)
-    graph.add_node("quest_generator", quest_generator_node)
-    graph.add_node("message_coach", message_coach_node)
-    
-    # Define edges
-    graph.set_entry_point("relationship_analyst")
-    graph.add_edge("relationship_analyst", "quest_generator")
-    graph.add_edge("quest_generator", "message_coach")
-    graph.add_edge("message_coach", END)
-    
-    return graph.compile()
+    NOTE: This function is disabled - LangGraph removed.
+    Use agents directly instead.
+    """
+    raise NotImplementedError("LangGraph removed - use agents directly instead")
+    # graph = StateGraph(QuestState)
+    # 
+    # # Add nodes
+    # graph.add_node("relationship_analyst", relationship_analyst_node)
+    # graph.add_node("quest_generator", quest_generator_node)
+    # graph.add_node("message_coach", message_coach_node)
+    # 
+    # # Define edges
+    # graph.set_entry_point("relationship_analyst")
+    # graph.add_edge("relationship_analyst", "quest_generator")
+    # graph.add_edge("quest_generator", "message_coach")
+    # graph.add_edge("message_coach", END)
+    # 
+    # return graph.compile()
 
