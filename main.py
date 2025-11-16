@@ -15,6 +15,11 @@ from ingestion.agents.ingestion_agent import IngestionAgent
 from ingestion.agents.memory_agent import MemoryAgent
 from ingestion.form_generator import generate_form_data, form_data_to_entities
 
+# Quest generation agents
+from quests.agents.relationship_analyst import RelationshipAnalyst
+from quests.agents.quest_generator import QuestGenerator
+from quests.agents.message_coach import MessageCoach
+
 app = FastAPI(title="Relationship Quest Agent")
 
 # Enable CORS for frontend
@@ -255,25 +260,120 @@ async def get_quests(
 ):
     """
     Generate quests for the next horizon_days
-    """
-    initial_state = {
-        "user_id": user_id,
-        "horizon_days": horizon_days,
-        "limit": limit,
-        "relationship_metrics": None,
-        "quest_candidates": None,
-        "ranked_quests": None,
-        "final_quests": None,
-        "error": None
-    }
     
-    # TODO: Implement quest generation without LangGraph
-    # For now, return empty quests
-    return {
+    Flow:
+    1. RelationshipAnalyst: Find quest candidates and compute relationship metrics
+    2. QuestGenerator: Rank candidates and select top N quests
+    3. MessageCoach: Generate personalized quest titles, explanations, and messages
+    """
+    try:
+        print(f"\n{'='*80}")
+        print(f"🎯 [API] Generating quests for user: {user_id}")
+        print(f"📅 [API] Horizon: {horizon_days} days, Limit: {limit}")
+        print(f"{'='*80}\n")
+        
+        # Step 1: Find quest candidates
+        print("🔍 [API] Step 1: Finding quest candidates...")
+        analyst = RelationshipAnalyst()
+        analysis_result = analyst.process(user_id, horizon_days)
+        candidates = analysis_result.get('quest_candidates', [])
+        print(f"✅ [API] Found {len(candidates)} candidates")
+        
+        if not candidates:
+            print("⚠️  [API] No quest candidates found")
+            return {
         "user_id": user_id,
-        "generated_at": datetime.now().isoformat(),
-        "quests": []
-    }
+                "generated_at": datetime.now().isoformat(),
+        "horizon_days": horizon_days,
+                "quests": []
+            }
+        
+        # Step 2: Rank and select top quests
+        print(f"\n📊 [API] Step 2: Ranking and selecting top {limit} quests...")
+        generator = QuestGenerator()
+        ranked_quests = generator.process(candidates, limit)
+        print(f"✅ [API] Selected {len(ranked_quests)} quests")
+        
+        if not ranked_quests:
+            print("⚠️  [API] No quests after ranking")
+            return {
+                "user_id": user_id,
+                "generated_at": datetime.now().isoformat(),
+                "horizon_days": horizon_days,
+                "quests": []
+            }
+        
+        # Step 3: Generate personalized messages for each quest
+        print(f"\n💬 [API] Step 3: Generating personalized messages...")
+        message_coach = MessageCoach(user_id=user_id)
+        final_quests = []
+        
+        for i, quest in enumerate(ranked_quests, 1):
+            print(f"   [{i}/{len(ranked_quests)}] Generating message for {quest.get('name', 'Unknown')}...")
+            try:
+                complete_quest = message_coach.process(quest, user_id)
+                final_quests.append(complete_quest)
+            except Exception as e:
+                print(f"   ⚠️  Error generating message for {quest.get('name')}: {e}")
+                # Include quest without message if generation fails
+                final_quests.append({
+                    **quest,
+                    "quest_title": f"Reach out to {quest.get('name', 'them')}",
+                    "quest_explanation": quest.get('reason', 'Time to reconnect'),
+                    "suggested_message": f"Hey {quest.get('name', 'there')}! How have you been?"
+                })
+        
+        print(f"✅ [API] Generated {len(final_quests)} complete quests")
+        
+        # Format response
+        formatted_quests = []
+        for quest in final_quests:
+            formatted_quest = {
+                "quest_id": f"quest-{quest.get('person_id', 'unknown')}-{datetime.now().timestamp()}",
+                "quest_type": quest.get('quest_type', 'GENERIC_SOCIAL_PING'),
+                "priority": quest.get('priority', 0.0),
+                "quest_title": quest.get('quest_title', ''),
+                "quest_explanation": quest.get('quest_explanation', ''),
+                "suggested_message": quest.get('suggested_message', ''),
+                "person": {
+                    "name": quest.get('name', 'Unknown'),
+                    "actor_id": quest.get('person_id', '')
+                },
+                "reason": quest.get('reason', ''),
+                "metadata": {
+                    "relationship_type": quest.get('relationship_type'),
+                    "relationship_strength": quest.get('relationship_strength'),
+                    "last_interaction_at": quest.get('last_interaction_at'),
+                    "upcoming_events": quest.get('upcoming_events', []),
+                    "open_tasks": quest.get('open_tasks', [])
+                }
+            }
+            formatted_quests.append(formatted_quest)
+        
+        print(f"\n{'='*80}")
+        print(f"✅ [API] Quest generation complete!")
+        print(f"{'='*80}\n")
+        
+        return {
+            "user_id": user_id,
+            "generated_at": datetime.now().isoformat(),
+            "horizon_days": horizon_days,
+            "quests": formatted_quests
+        }
+        
+    except Exception as e:
+        print(f"\n❌ [API] Error generating quests: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": str(e),
+                "user_id": user_id,
+                "generated_at": datetime.now().isoformat(),
+                "quests": []
+            }
+        )
 
 
 @app.post("/memories/confirm")
