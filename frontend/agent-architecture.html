@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Architecture Map</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #faf8f5;
+            --bg-secondary: #f5f2ed;
+            --bg-tertiary: #efeae3;
+            --text-primary: #2c2418;
+            --text-secondary: #6b6358;
+            --text-tertiary: #9b9489;
+            --border: #e5dfd4;
+            --border-dark: #d4ccc0;
+            --accent: #3d3528;
+            --accent-hover: #2c2418;
+            --spacing-xs: 4px;
+            --spacing-sm: 8px;
+            --spacing-md: 16px;
+            --spacing-lg: 24px;
+            --spacing-xl: 32px;
+            --spacing-2xl: 48px;
+            --radius-sm: 4px;
+            --radius-md: 8px;
+            --radius-lg: 12px;
+            --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-primary: #1a1713;
+                --bg-secondary: #221f1a;
+                --bg-tertiary: #2a2620;
+                --text-primary: #f5f2ed;
+                --text-secondary: #b8b3a8;
+                --text-tertiary: #8a857a;
+                --border: #3d3528;
+                --border-dark: #4a4235;
+                --accent: #e5dfd4;
+                --accent-hover: #f5f2ed;
+            }
+        }
+
+        body {
+            font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+            background: #1a1a1a;
+            color: var(--text-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: var(--spacing-xl);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .phone-frame {
+            width: 100%;
+            max-width: 1200px;
+            background: #000;
+            border-radius: 40px;
+            padding: 8px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .phone-screen {
+            width: 100%;
+            min-height: 600px;
+            background: var(--bg-primary);
+            border-radius: 32px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .status-bar {
+            height: 44px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 var(--spacing-lg);
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            position: relative;
+            z-index: 10;
+        }
+
+        .notch {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 150px;
+            height: 30px;
+            background: #000;
+            border-radius: 0 0 20px 20px;
+            z-index: 20;
+        }
+
+        .container {
+            flex: 1;
+            width: 100%;
+            padding: var(--spacing-lg);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: var(--spacing-xl);
+            padding-top: var(--spacing-md);
+        }
+
+        h1 {
+            font-family: 'Cormorant Garamond', 'Georgia', serif;
+            font-size: 28px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            margin-bottom: var(--spacing-xs);
+            color: var(--text-primary);
+            line-height: 1.2;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            font-weight: 400;
+            color: var(--text-secondary);
+            letter-spacing: 0.01em;
+        }
+
+        .view-selector {
+            display: flex;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 3px;
+            margin-bottom: var(--spacing-lg);
+            position: relative;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            flex-wrap: wrap;
+        }
+
+        .view-option {
+            flex: 1;
+            padding: var(--spacing-sm) var(--spacing-md);
+            text-align: center;
+            font-size: 11px;
+            font-weight: 500;
+            font-family: inherit;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            background: transparent;
+            border: none;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: var(--transition);
+            position: relative;
+            z-index: 1;
+            min-width: 120px;
+        }
+
+        .view-option.active {
+            color: var(--text-primary);
+            background: var(--bg-primary);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+
+        .view-option:hover:not(.active) {
+            color: var(--text-primary);
+        }
+
+        .view-content {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        .view-content.hidden {
+            display: none;
+        }
+
+        .diagram-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: var(--spacing-lg);
+            margin-bottom: var(--spacing-xl);
+            overflow-x: auto;
+        }
+
+        .diagram-title {
+            font-family: 'Cormorant Garamond', 'Georgia', serif;
+            font-size: 20px;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: var(--spacing-md);
+            letter-spacing: -0.01em;
+        }
+
+        .diagram-description {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: var(--spacing-md);
+            line-height: 1.5;
+        }
+
+        .mermaid {
+            background: var(--bg-primary);
+            border-radius: var(--radius-md);
+            padding: var(--spacing-md);
+            overflow-x: auto;
+        }
+
+        .agent-details {
+            margin-top: var(--spacing-xl);
+            padding: var(--spacing-lg);
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+        }
+
+        .agent-details h3 {
+            font-family: 'Cormorant Garamond', 'Georgia', serif;
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: var(--spacing-md);
+            letter-spacing: -0.01em;
+        }
+
+        .agent-details p {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: var(--spacing-sm);
+            line-height: 1.6;
+        }
+
+        .agent-details strong {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .home-indicator {
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 134px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+            z-index: 10;
+        }
+
+        /* Scrollbar styling */
+        .container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .container::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        .container::-webkit-scrollbar-thumb {
+            background: var(--border-dark);
+            border-radius: 3px;
+        }
+
+        .container::-webkit-scrollbar-thumb:hover {
+            background: var(--text-tertiary);
+        }
+
+        /* Mermaid theme customization */
+        .mermaid svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        @media (max-width: 768px) {
+            .phone-frame {
+                border-radius: 20px;
+                padding: 4px;
+            }
+
+            .phone-screen {
+                border-radius: 16px;
+            }
+
+            .view-selector {
+                flex-direction: column;
+            }
+
+            .view-option {
+                min-width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-frame">
+        <div class="notch"></div>
+        <div class="phone-screen">
+            <div class="status-bar">
+                <div class="status-left">
+                    <span>9:41</span>
+                </div>
+                <div class="status-right">
+                    <span>100%</span>
+                    <span>📶</span>
+                    <span>📶</span>
+                </div>
+            </div>
+            <div class="container">
+                <div class="header">
+                    <h1>Agent Architecture</h1>
+                    <p class="subtitle">System pipeline visualization</p>
+                </div>
+
+                <div class="view-selector">
+                    <button class="view-option active" data-view="overview">Overview</button>
+                    <button class="view-option" data-view="ingestion">Ingestion</button>
+                    <button class="view-option" data-view="quests">Quests</button>
+                    <button class="view-option" data-view="agents">Agents</button>
+                </div>
+
+                <!-- Overview View -->
+                <div class="view-content" id="overviewView">
+                    <div class="diagram-container">
+                        <div class="diagram-title">Complete System Pipeline</div>
+                        <div class="diagram-description">
+                            High-level view of how inputs flow through the system to generate quests
+                        </div>
+                        <div class="mermaid">
+graph TB
+    InputLayer[Input Layer] --> IngestionPipeline[Ingestion Pipeline]
+    IngestionPipeline --> KG[Neo4j Knowledge Graph]
+    KG --> QuestPipeline[Quest Generation Pipeline]
+    QuestPipeline --> Output[Quest Output]
+    
+    subgraph InputSources[Input Sources]
+        Image[Image Upload]
+        Audio[Audio Upload]
+        Text[Text Input]
+    end
+    
+    subgraph IngestionAgents[Ingestion Agents]
+        IngAgent[Ingestion Agent<br/>Extract Entities]
+        FormGen[Form Generator<br/>Create Review Form]
+        MemAgent[Memory Agent<br/>Store in KG]
+    end
+    
+    subgraph QuestAgents[Quest Agents]
+        RelAnalyst[Relationship Analyst<br/>Find Candidates]
+        QuestGen[Quest Generator<br/>Rank & Select]
+        MsgCoach[Message Coach<br/>Generate Messages]
+    end
+    
+    style InputSources fill:#2a2620,stroke:#3d3528,stroke-width:2px
+    style IngestionAgents fill:#2a2620,stroke:#3d3528,stroke-width:2px
+    style QuestAgents fill:#2a2620,stroke:#3d3528,stroke-width:2px
+    style IngAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MemAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style RelAnalyst fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style QuestGen fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MsgCoach fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ingestion View -->
+                <div class="view-content hidden" id="ingestionView">
+                    <div class="diagram-container">
+                        <div class="diagram-title">Ingestion Pipeline</div>
+                        <div class="diagram-description">
+                            How images, audio, and text are processed and stored in the knowledge graph
+                        </div>
+                        <div class="mermaid">
+graph TB
+    Start([User Input]) --> InputType{Input Type?}
+    
+    InputType -->|Image| ImageProc[Extract Text from Image<br/>Vision API gpt-4o]
+    InputType -->|Audio| AudioProc[Transcribe Audio<br/>Whisper API]
+    InputType -->|Text| TextProc[Use Text Directly]
+    
+    ImageProc --> Extract[Ingestion Agent<br/>Extract Entities<br/>ChatGPT gpt-4o-mini]
+    AudioProc --> Extract
+    TextProc --> Extract
+    
+    Extract --> FormGen[Form Generator<br/>Create Review Form]
+    FormGen --> API1[POST /memories<br/>Return form_data<br/>status: pending_review]
+    API1 --> Review[Frontend Review<br/>User edits fields]
+    Review --> API2[POST /memories/confirm<br/>Send reviewed form_data]
+    API2 --> Convert[Convert form_data<br/>back to entities]
+    Convert --> MemAgent[Memory Agent<br/>Store in Neo4j KG]
+    MemAgent --> KG[(Neo4j Knowledge Graph)]
+    
+    style Start fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style Extract fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MemAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style KG fill:#2a2620,stroke:#3d3528,stroke-width:3px
+    style API1 fill:#2a2620,stroke:#3d3528
+    style API2 fill:#2a2620,stroke:#3d3528
+                        </div>
+                    </div>
+
+                    <div class="agent-details">
+                        <h3>Ingestion Agent</h3>
+                        <p><strong>Location:</strong> ingestion/agents/ingestion_agent.py</p>
+                        <p><strong>Responsibilities:</strong></p>
+                        <p>• Extract text from images using Vision API</p>
+                        <p>• Transcribe audio to text using Whisper API</p>
+                        <p>• Extract entities from text (people, events, tasks, interests, topics, sentiment)</p>
+                        <p><strong>Key Methods:</strong> extract_text_from_image(), extract_text_from_audio(), process()</p>
+                    </div>
+
+                    <div class="agent-details">
+                        <h3>Memory Agent</h3>
+                        <p><strong>Location:</strong> ingestion/agents/memory_agent.py</p>
+                        <p><strong>Responsibilities:</strong></p>
+                        <p>• Store extracted entities in Neo4j knowledge graph</p>
+                        <p>• Normalize person names to actor_ids</p>
+                        <p>• Create/update nodes: Actor, Relationship, Interaction, Event, Task, Memory, Topic, Interest</p>
+                        <p><strong>Key Methods:</strong> process(), normalize_person_id()</p>
+                    </div>
+                </div>
+
+                <!-- Quests View -->
+                <div class="view-content hidden" id="questsView">
+                    <div class="diagram-container">
+                        <div class="diagram-title">Quest Generation Pipeline</div>
+                        <div class="diagram-description">
+                            How quests are generated from the knowledge graph to suggest relationship actions
+                        </div>
+                        <div class="mermaid">
+graph TB
+    Trigger[GET /quests<br/>user_id, horizon_days] --> RelAnalyst[Relationship Analyst<br/>Find Candidates]
+    
+    RelAnalyst --> Candidates[Quest Candidates<br/>• Past due touchpoints<br/>• Upcoming events<br/>• Open tasks<br/>• Stale relationships]
+    
+    Candidates --> QuestGen[Quest Generator<br/>Calculate Priority<br/>Categorize Type]
+    
+    QuestGen --> Ranked[Ranked Quests<br/>Top N selected]
+    
+    Ranked --> MsgCoach[Message Coach<br/>Generate Content]
+    
+    MsgCoach --> Complete[Complete Quests<br/>• quest_title<br/>• quest_explanation<br/>• suggested_message]
+    
+    Complete --> API[GET /quests Response<br/>Return formatted quests]
+    
+    KGStore[(Neo4j Knowledge Graph)]
+    RelAnalyst -.->|Query| KGStore
+    MsgCoach -.->|Query| KGStore
+    
+    style Trigger fill:#2a2620,stroke:#3d3528
+    style RelAnalyst fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style QuestGen fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MsgCoach fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style KGStore fill:#2a2620,stroke:#3d3528,stroke-width:3px
+    style API fill:#2a2620,stroke:#3d3528
+                        </div>
+                    </div>
+
+                    <div class="agent-details">
+                        <h3>Relationship Analyst</h3>
+                        <p><strong>Location:</strong> quests/agents/relationship_analyst.py</p>
+                        <p><strong>Responsibilities:</strong></p>
+                        <p>• Find quest candidates from knowledge graph</p>
+                        <p>• Compute relationship strength with time decay</p>
+                        <p>• Identify people needing attention (events, tasks, stale relationships)</p>
+                        <p><strong>Key Methods:</strong> process(), find_candidates(), compute_relationship_strength()</p>
+                    </div>
+
+                    <div class="agent-details">
+                        <h3>Quest Generator</h3>
+                        <p><strong>Location:</strong> quests/agents/quest_generator.py</p>
+                        <p><strong>Responsibilities:</strong></p>
+                        <p>• Rank quest candidates by priority</p>
+                        <p>• Categorize quest types (CHECK_IN_EVENT, FULFILL_TASK, etc.)</p>
+                        <p>• Select top N quests for the horizon</p>
+                        <p><strong>Key Methods:</strong> process(), calculate_priority(), categorize_quest_type()</p>
+                    </div>
+
+                    <div class="agent-details">
+                        <h3>Message Coach</h3>
+                        <p><strong>Location:</strong> quests/agents/message_coach.py</p>
+                        <p><strong>Responsibilities:</strong></p>
+                        <p>• Generate personalized quest titles</p>
+                        <p>• Generate quest explanations</p>
+                        <p>• Draft suggested messages using LLM</p>
+                        <p><strong>Key Methods:</strong> process(), _build_context(), _generate_quest_content()</p>
+                    </div>
+                </div>
+
+                <!-- Agents View -->
+                <div class="view-content hidden" id="agentsView">
+                    <div class="diagram-container">
+                        <div class="diagram-title">Agent Communication Flow</div>
+                        <div class="diagram-description">
+                            How agents communicate and share state through the knowledge graph
+                        </div>
+                        <div class="mermaid">
+graph LR
+    subgraph InputAgents[Input Agents]
+        IngAgent[Ingestion Agent<br/>Extract Entities]
+        MemAgent[Memory Agent<br/>Store in KG]
+    end
+    
+    subgraph KnowledgeGraph[Neo4j Knowledge Graph - Shared State]
+        Nodes[(Nodes:<br/>Actor, Event, Task,<br/>Memory, Relationship)]
+        Rel[(Relationships:<br/>HAS_RELATIONSHIP,<br/>INVOLVES, RELATES_TO)]
+    end
+    
+    subgraph QuestAgentsFlow[Quest Agents]
+        RelAnalyst[Relationship Analyst<br/>Query KG]
+        QuestGenAgent[Quest Generator<br/>Rank Candidates]
+        MsgCoach[Message Coach<br/>Generate Messages]
+    end
+    
+    IngAgent -->|extracted_entities| MemAgent
+    MemAgent -->|writes| KnowledgeGraph
+    KnowledgeGraph -->|queries| RelAnalyst
+    RelAnalyst -->|candidates| QuestGenAgent
+    QuestGenAgent -->|ranked_quests| MsgCoach
+    MsgCoach -.->|queries context| KnowledgeGraph
+    
+    style IngAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MemAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style RelAnalyst fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style QuestGenAgent fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style MsgCoach fill:#3d3528,stroke:#4a4235,color:#f5f2ed
+    style KnowledgeGraph fill:#2a2620,stroke:#3d3528,stroke-width:3px
+                        </div>
+                    </div>
+
+                    <div class="diagram-container">
+                        <div class="diagram-title">Knowledge Graph Schema</div>
+                        <div class="diagram-description">
+                            Node types and relationships in the Neo4j knowledge graph
+                        </div>
+                        <div class="mermaid">
+erDiagram
+    Actor ||--o{ Relationship : "HAS_RELATIONSHIP"
+    Relationship }o--|| Actor : "WITH"
+    Interaction }o--o{ Actor : "INVOLVES"
+    Event }o--o{ Actor : "RELATES_TO"
+    Task }o--|| Actor : "RELATES_TO"
+    Task }o--|| Actor : "OWES_TASK"
+    Memory }o--o{ Actor : "ABOUT_ACTOR"
+    Actor }o--o{ Topic : "MENTIONED_TOPIC"
+    Actor }o--o{ Interest : "SHARES_INTEREST"
+    
+    Actor {
+        string actor_id
+        string kind
+        string name
+        string primary_email
+        array labels
+        array domains
+    }
+    
+    Relationship {
+        string relationship_id
+        string relationship_type
+        float strength
+        int ideal_cadence_days
+        datetime last_interaction_at
+    }
+    
+    Interaction {
+        string interaction_id
+        datetime timestamp
+        string channel
+        float sentiment
+        string summary
+    }
+    
+    Event {
+        string event_id
+        string type
+        string title
+        datetime date
+        string location
+    }
+    
+    Task {
+        string task_id
+        string description
+        string status
+        datetime due_date
+    }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="home-indicator"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Mermaid
+        mermaid.initialize({ 
+            startOnLoad: true,
+            theme: 'dark',
+            themeVariables: {
+                primaryColor: '#3d3528',
+                primaryTextColor: '#f5f2ed',
+                primaryBorderColor: '#4a4235',
+                lineColor: '#8a857a',
+                secondaryColor: '#2a2620',
+                tertiaryColor: '#221f1a',
+                background: '#1a1713',
+                mainBkg: '#2a2620',
+                secondBkg: '#221f1a',
+                textColor: '#f5f2ed',
+                border1: '#3d3528',
+                border2: '#4a4235',
+                noteBkgColor: '#2a2620',
+                noteTextColor: '#f5f2ed',
+                noteBorderColor: '#3d3528',
+                actorBorder: '#3d3528',
+                actorBkg: '#2a2620',
+                actorTextColor: '#f5f2ed',
+                actorLineColor: '#8a857a',
+                signalColor: '#f5f2ed',
+                signalTextColor: '#f5f2ed',
+                labelBoxBkgColor: '#2a2620',
+                labelBoxBorderColor: '#3d3528',
+                labelTextColor: '#f5f2ed',
+                loopTextColor: '#f5f2ed',
+                activationBorderColor: '#3d3528',
+                activationBkgColor: '#2a2620',
+                sequenceNumberColor: '#1a1713',
+                sectionBkgColor: '#221f1a',
+                altSectionBkgColor: '#2a2620',
+                sectionBorderColor: '#3d3528',
+                excludeBkgColor: '#1a1713',
+                taskBorderColor: '#3d3528',
+                taskBkgColor: '#2a2620',
+                taskTextLightColor: '#f5f2ed',
+                taskTextColor: '#f5f2ed',
+                taskTextDarkColor: '#f5f2ed',
+                taskTextOutsideColor: '#f5f2ed',
+                taskTextClickableColor: '#e5dfd4',
+                activeTaskBorderColor: '#4a4235',
+                activeTaskBkgColor: '#3d3528',
+                gridColor: '#3d3528',
+                doneTaskBkgColor: '#2a2620',
+                doneTaskBorderColor: '#3d3528',
+                critBorderColor: '#4a4235',
+                critBkgColor: '#3d3528',
+                taskTextLineColor: '#f5f2ed',
+                todayLineColor: '#e5dfd4',
+                labelColor: '#f5f2ed',
+                errorBkgColor: '#3d3528',
+                errorTextColor: '#f5f2ed'
+            }
+        });
+
+        // View switching
+        const viewOptions = document.querySelectorAll('.view-option');
+        const viewContents = document.querySelectorAll('.view-content');
+
+        viewOptions.forEach(option => {
+            option.addEventListener('click', () => {
+                const view = option.getAttribute('data-view');
+                
+                // Update active state
+                viewOptions.forEach(opt => opt.classList.remove('active'));
+                option.classList.add('active');
+                
+                // Show/hide content
+                viewContents.forEach(content => {
+                    content.classList.add('hidden');
+                });
+                
+                const targetView = document.getElementById(`${view}View`);
+                if (targetView) {
+                    targetView.classList.remove('hidden');
+                    // Re-render Mermaid diagrams in the new view
+                    setTimeout(() => {
+                        mermaid.init(undefined, targetView.querySelectorAll('.mermaid'));
+                    }, 100);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
+

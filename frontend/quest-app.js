@@ -198,6 +198,16 @@ function renderQuests() {
 function createQuestCard(quest) {
     const card = document.createElement('div');
     card.className = `quest-card quest-type-${quest.quest_type.toLowerCase().replace(/_/g, '-')}`;
+    card.style.cursor = 'pointer';
+    
+    // Make entire card clickable
+    card.addEventListener('click', (e) => {
+        // Don't trigger if clicking on a button
+        if (e.target.tagName === 'BUTTON' || e.target.closest('button')) {
+            return;
+        }
+        showQuestDetail(quest.quest_id);
+    });
     
     const priorityLevel = getPriorityLevel(quest.priority);
     const relationshipType = quest.metadata?.relationship_type || 'unknown';
@@ -221,10 +231,10 @@ function createQuestCard(quest) {
         <div class="quest-title">${escapeHtml(quest.quest_title)}</div>
         <div class="quest-reason">${escapeHtml(quest.reason || '')}</div>
         <div class="quest-actions">
-            <button class="btn-secondary" onclick="showQuestDetail('${quest.quest_id}')">
+            <button class="btn-secondary" onclick="event.stopPropagation(); showQuestDetail('${quest.quest_id}')">
                 View Details
             </button>
-            <button class="btn-copy" onclick="copyMessage('${escapeForJs(quest.suggested_message)}')">
+            <button class="btn-copy" onclick="event.stopPropagation(); copyMessage('${escapeForJs(quest.suggested_message)}')">
                 Copy Message
             </button>
         </div>

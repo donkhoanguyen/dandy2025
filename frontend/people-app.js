@@ -23,9 +23,39 @@ const statsBar = document.getElementById('statsBar');
 const totalCount = document.getElementById('totalCount');
 const avgStrength = document.getElementById('avgStrength');
 const withInteractions = document.getElementById('withInteractions');
+const personModal = document.getElementById('personModal');
+const modalOverlay = document.getElementById('modalOverlay');
+const modalClose = document.getElementById('modalClose');
+const modalBody = document.getElementById('modalBody');
+const toast = document.getElementById('toast');
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
+    // Verify modal elements exist
+    if (!personModal) {
+        console.error('personModal element not found in DOM');
+    }
+    if (!modalOverlay) {
+        console.error('modalOverlay element not found in DOM');
+    }
+    if (!modalClose) {
+        console.error('modalClose element not found in DOM');
+    }
+    if (!modalBody) {
+        console.error('modalBody element not found in DOM');
+    }
+    if (!toast) {
+        console.error('toast element not found in DOM');
+    }
+    
+    console.log('Modal elements check:', {
+        personModal: !!personModal,
+        modalOverlay: !!modalOverlay,
+        modalClose: !!modalClose,
+        modalBody: !!modalBody,
+        toast: !!toast
+    });
+    
     setupEventListeners();
     loadPeople();
 });
@@ -51,6 +81,16 @@ function setupEventListeners() {
     applySettingsBtn.addEventListener('click', () => {
         currentUserId = userIdInput.value.trim() || DEFAULT_USER_ID;
         loadPeople();
+    });
+    
+    modalOverlay.addEventListener('click', closeModal);
+    modalClose.addEventListener('click', closeModal);
+    
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !personModal.classList.contains('hidden')) {
+            closeModal();
+        }
     });
 }
 
@@ -160,7 +200,11 @@ function renderPeople() {
         return;
     }
     
-    peopleList.innerHTML = filteredPeople.map(person => createPersonCard(person)).join('');
+    peopleList.innerHTML = '';
+    filteredPeople.forEach(person => {
+        const card = createPersonCard(person);
+        peopleList.appendChild(card);
+    });
 }
 
 // Create Person Card
@@ -171,50 +215,71 @@ function createPersonCard(person) {
     const strengthPercent = Math.min(100, (strength / 20) * 100); // Normalize to 0-100% (assuming max ~20)
     const lastInteraction = formatLastInteraction(person.last_interaction);
     const tags = person.tags || [];
-    const personId = person.person_id || '';
+    const personId = person.person_id || person.actor_id || '';
     
-    return `
-        <div class="person-card">
-            <div class="person-header">
-                <div class="person-avatar">${initials}</div>
-                <div class="person-info">
-                    <div class="person-name">${escapeHtml(name)}</div>
-                    <div class="person-meta">
-                        ${personId ? `<span class="person-id">${escapeHtml(personId)}</span>` : ''}
-                    </div>
+    if (!personId) {
+        console.warn('Person card created without person_id:', person);
+    }
+    
+    const card = document.createElement('div');
+    card.className = 'person-card';
+    card.style.cursor = 'pointer';
+    
+    // Make entire card clickable
+    card.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Person card clicked, personId:', personId, 'person:', person);
+        if (personId) {
+            showPersonDetail(personId);
+        } else {
+            console.error('Cannot show person detail: personId is empty');
+            showToast('Error: Person ID is missing', true);
+        }
+    });
+    
+    card.innerHTML = `
+        <div class="person-header">
+            <div class="person-avatar">${initials}</div>
+            <div class="person-info">
+                <div class="person-name">${escapeHtml(name)}</div>
+                <div class="person-meta">
+                    ${personId ? `<span class="person-id">${escapeHtml(personId)}</span>` : ''}
                 </div>
             </div>
-            
-            <div class="strength-section">
-                <div class="strength-label">
-                    <span>Relationship Strength</span>
-                    <span class="strength-value">${strength.toFixed(2)}</span>
-                </div>
-                <div class="strength-bar">
-                    <div class="strength-fill" style="width: ${strengthPercent}%"></div>
-                </div>
-            </div>
-            
-            ${lastInteraction ? `
-                <div class="last-interaction">
-                    <span class="last-interaction-label">Last Interaction:</span> ${lastInteraction}
-                </div>
-            ` : `
-                <div class="last-interaction">
-                    <span class="last-interaction-label">Last Interaction:</span> Never
-                </div>
-            `}
-            
-            ${tags.length > 0 ? `
-                <div class="tags-section">
-                    <div class="tags-label">Tags</div>
-                    <div class="tags-list">
-                        ${tags.map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}
-                    </div>
-                </div>
-            ` : ''}
         </div>
+        
+        <div class="strength-section">
+            <div class="strength-label">
+                <span>Relationship Strength</span>
+                <span class="strength-value">${strength.toFixed(2)}</span>
+            </div>
+            <div class="strength-bar">
+                <div class="strength-fill" style="width: ${strengthPercent}%"></div>
+            </div>
+        </div>
+        
+        ${lastInteraction ? `
+            <div class="last-interaction">
+                <span class="last-interaction-label">Last Interaction:</span> ${lastInteraction}
+            </div>
+        ` : `
+            <div class="last-interaction">
+                <span class="last-interaction-label">Last Interaction:</span> Never
+            </div>
+        `}
+        
+        ${tags.length > 0 ? `
+            <div class="tags-section">
+                <div class="tags-label">Tags</div>
+                <div class="tags-list">
+                    ${tags.map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}
+                </div>
+            </div>
+        ` : ''}
     `;
+    
+    return card;
 }
 
 // Get Initials
@@ -319,4 +384,250 @@ function showEmpty() {
 function hideEmpty() {
     emptyState.classList.add('hidden');
 }
+
+// Person Detail Modal Functions
+async function showPersonDetail(personId) {
+    console.log('showPersonDetail called with personId:', personId);
+    
+    if (!personId) {
+        console.error('showPersonDetail: personId is empty');
+        showToast('Error: Person ID is missing', true);
+        return;
+    }
+    
+    if (!personModal) {
+        console.error('showPersonDetail: personModal element not found');
+        showToast('Error: Modal element not found', true);
+        return;
+    }
+    
+    showLoading();
+    
+    try {
+        const url = `${API_BASE_URL}/people/${encodeURIComponent(personId)}?user_id=${encodeURIComponent(currentUserId)}`;
+        console.log('Fetching person details from:', url);
+        
+        const response = await fetch(url);
+        
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('API error response:', response.status, errorText);
+            throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
+        }
+        
+        const person = await response.json();
+        
+        if (person.error) {
+            throw new Error(person.error);
+        }
+        
+        // Debug: log what we received
+        console.log('Person detail data:', person);
+        console.log('Interactions:', person.interactions);
+        console.log('Events:', person.events);
+        console.log('Tasks:', person.tasks);
+        console.log('Memories:', person.memories);
+        
+        displayPersonDetail(person);
+        personModal.classList.remove('hidden');
+        console.log('Modal should now be visible');
+        
+    } catch (error) {
+        console.error('Error loading person details:', error);
+        showToast(`Failed to load person details: ${error.message}`, true);
+    } finally {
+        hideLoading();
+    }
+}
+
+function displayPersonDetail(person) {
+    const strength = person.relationship_strength || 0;
+    const strengthPercent = Math.min(100, (strength / 20) * 100);
+    const lastInteraction = person.last_interaction ? formatDate(person.last_interaction) : 'Never';
+    
+    modalBody.innerHTML = `
+        <div class="modal-section">
+            <div class="person-info" style="margin-bottom: var(--spacing-lg);">
+                <div class="person-avatar" style="width: 64px; height: 64px; font-size: 24px;">
+                    ${getInitials(person.name)}
+                </div>
+                <div>
+                    <div class="person-name" style="font-size: 24px;">${escapeHtml(person.name)}</div>
+                    <div class="relationship-type">${escapeHtml(person.relationship_type || 'other')}</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Relationship Strength</div>
+            <div class="modal-section-content">
+                <div style="display: flex; align-items: center; gap: var(--spacing-md);">
+                    <div style="flex: 1;">
+                        <div class="strength-bar" style="height: 24px;">
+                            <div class="strength-fill" style="width: ${strengthPercent}%"></div>
+                        </div>
+                    </div>
+                    <div style="font-size: 18px; font-weight: 600;">${strength.toFixed(2)}</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Metadata</div>
+            <div class="modal-metadata">
+                <div class="metadata-item">
+                    <div class="metadata-label">Last Interaction</div>
+                    <div class="metadata-value">${escapeHtml(lastInteraction)}</div>
+                </div>
+                ${person.ideal_cadence_days ? `
+                    <div class="metadata-item">
+                        <div class="metadata-label">Ideal Cadence</div>
+                        <div class="metadata-value">${person.ideal_cadence_days} days</div>
+                    </div>
+                ` : ''}
+                ${person.email ? `
+                    <div class="metadata-item">
+                        <div class="metadata-label">Email</div>
+                        <div class="metadata-value">${escapeHtml(person.email)}</div>
+                    </div>
+                ` : ''}
+                ${person.location ? `
+                    <div class="metadata-item">
+                        <div class="metadata-label">Location</div>
+                        <div class="metadata-value">${escapeHtml(person.location)}</div>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+        
+        ${person.tags && person.tags.length > 0 ? `
+            <div class="modal-section">
+                <div class="modal-section-title">Tags</div>
+                <div class="modal-section-content">
+                    <div class="tags-list">
+                        ${person.tags.map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}
+                    </div>
+                </div>
+            </div>
+        ` : ''}
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Recent Interactions (${(person.interactions && person.interactions.length) || 0})</div>
+            <div class="modal-section-content">
+                ${person.interactions && person.interactions.length > 0 ? 
+                    person.interactions.map(interaction => `
+                        <div style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--radius-md);">
+                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: var(--spacing-xs);">
+                                <strong>${escapeHtml(interaction.channel || 'Interaction')}</strong>
+                                <small>${formatDate(interaction.timestamp)}</small>
+                            </div>
+                            ${interaction.summary ? `<div style="font-size: 14px; color: var(--text-secondary);">${escapeHtml(interaction.summary)}</div>` : ''}
+                            ${interaction.sentiment !== null && interaction.sentiment !== undefined ? `
+                                <div style="margin-top: var(--spacing-xs);">
+                                    <span style="font-size: 12px; color: var(--text-tertiary);">
+                                        Sentiment: ${interaction.sentiment > 0 ? '😊' : interaction.sentiment < 0 ? '😟' : '😐'} ${interaction.sentiment.toFixed(2)}
+                                    </span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `).join('') :
+                    '<div style="padding: var(--spacing-md); text-align: center; color: var(--text-tertiary); font-style: italic;">No interactions recorded yet</div>'
+                }
+            </div>
+        </div>
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Upcoming Events (${(person.events && person.events.length) || 0})</div>
+            <div class="modal-section-content">
+                ${person.events && person.events.length > 0 ? 
+                    person.events.map(event => `
+                        <div style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--radius-md);">
+                            <strong>${escapeHtml(event.title || 'Event')}</strong><br>
+                            <small>${formatDate(event.date)}</small>
+                            ${event.location ? `<br><small>📍 ${escapeHtml(event.location)}</small>` : ''}
+                        </div>
+                    `).join('') :
+                    '<div style="padding: var(--spacing-md); text-align: center; color: var(--text-tertiary); font-style: italic;">No upcoming events</div>'
+                }
+            </div>
+        </div>
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Open Tasks (${(person.tasks && person.tasks.length) || 0})</div>
+            <div class="modal-section-content">
+                ${person.tasks && person.tasks.length > 0 ? 
+                    person.tasks.map(task => `
+                        <div style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--radius-md);">
+                            ${escapeHtml(task.description || 'Task')}
+                            ${task.due_date ? `<br><small>Due: ${formatDate(task.due_date)}</small>` : ''}
+                        </div>
+                    `).join('') :
+                    '<div style="padding: var(--spacing-md); text-align: center; color: var(--text-tertiary); font-style: italic;">No open tasks</div>'
+                }
+            </div>
+        </div>
+        
+        <div class="modal-section">
+            <div class="modal-section-title">Memories (${(person.memories && person.memories.length) || 0})</div>
+            <div class="modal-section-content">
+                ${person.memories && person.memories.length > 0 ? 
+                    person.memories.map(memory => `
+                        <div style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--radius-md);">
+                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: var(--spacing-xs);">
+                                <strong>${escapeHtml(memory.kind || 'Memory')}</strong>
+                                <small>${formatDate(memory.created_at)}</small>
+                            </div>
+                            <div style="font-size: 14px; color: var(--text-secondary);">${escapeHtml(memory.content || '')}</div>
+                        </div>
+                    `).join('') :
+                    '<div style="padding: var(--spacing-md); text-align: center; color: var(--text-tertiary); font-style: italic;">No memories recorded yet</div>'
+                }
+            </div>
+        </div>
+    `;
+}
+
+function closeModal() {
+    personModal.classList.add('hidden');
+}
+
+function formatDate(dateString) {
+    if (!dateString) return 'Unknown';
+    try {
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch (e) {
+        return dateString;
+    }
+}
+
+function showToast(message, isError = false) {
+    toast.textContent = message;
+    toast.classList.remove('hidden');
+    toast.classList.add('show');
+    
+    if (isError) {
+        toast.style.background = 'var(--error)';
+    } else {
+        toast.style.background = 'var(--bg-card)';
+    }
+    
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => {
+            toast.classList.add('hidden');
+        }, 300);
+    }, 3000);
+}
+
+// Global function for onclick
+window.showPersonDetail = function(personId) {
+    showPersonDetail(personId);
+};
 

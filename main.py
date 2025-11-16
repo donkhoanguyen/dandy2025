@@ -541,6 +541,300 @@ async def get_people(user_id: str):
         )
 
 
+@app.get("/people/{person_id}")
+async def get_person_detail(user_id: str, person_id: str):
+    """
+    Get detailed information about a specific person
+    
+    Returns:
+    - Basic info (name, tags, relationship type)
+    - Relationship strength and metrics
+    - Recent interactions (last 10)
+    - Upcoming events
+    - Open tasks
+    - Memories about this person
+    """
+    try:
+        print(f"\n{'='*80}")
+        print(f"👤 [API] Fetching details for person: {person_id}")
+        print(f"👤 [API] User ID: {user_id}")
+        print(f"{'='*80}\n")
+        
+        from shared.kg_client import KGClient
+        from quests.agents.relationship_analyst import RelationshipAnalyst
+        
+        kg_client = KGClient()
+        analyst = RelationshipAnalyst()
+        
+        # Get basic person info and relationship
+        query = """
+        MATCH (user:Actor {actor_id: $user_id, kind: "user"})-[:HAS_RELATIONSHIP]->(rel:Relationship)-[:WITH]->(person:Actor {actor_id: $person_id, kind: "person"})
+        RETURN person.actor_id AS person_id,
+               person.name AS name,
+               COALESCE(rel.relationship_type, 'other') AS relationship_type,
+               COALESCE(rel.strength, 0.0) AS relationship_strength_from_rel,
+               rel.last_interaction_at AS last_interaction_at,
+               rel.ideal_cadence_days AS ideal_cadence_days,
+               rel.next_touchpoint_due_at AS next_touchpoint_due_at,
+               COALESCE(person.labels, []) AS labels,
+               COALESCE(person.tags, []) AS tags,
+               person.email AS email,
+               person.location AS location
+        """
+        
+        results = kg_client.execute_query(query, {"user_id": user_id, "person_id": person_id})
+        
+        if not results or len(results) == 0:
+            raise HTTPException(status_code=404, detail="Person not found")
+        
+        record = results[0]
+        
+        # Compute fresh relationship strength
+        relationship_strength = analyst.compute_relationship_strength(user_id, person_id)
+        if relationship_strength == 0.0:
+            relationship_strength = record.get('relationship_strength_from_rel', 0.0)
+        
+        # Get recent interactions
+        interactions_query = """
+        MATCH (user:Actor {actor_id: $user_id, kind: "user"})<-[:INVOLVES]-(i:Interaction)-[:INVOLVES]->(person:Actor {actor_id: $person_id, kind: "person"})
+        WHERE i.timestamp IS NOT NULL
+        RETURN i.interaction_id AS interaction_id,
+               i.timestamp AS timestamp,
+               i.channel AS channel,
+               i.sentiment AS sentiment,
+               i.summary AS summary,
+               i.direction AS direction
+        ORDER BY i.timestamp DESC
+        LIMIT 10
+        """
+        
+        interactions = kg_client.execute_query(interactions_query, {"user_id": user_id, "person_id": person_id})
+        
+        # Format interactions
+        formatted_interactions = []
+        for i in interactions:
+            timestamp = i.get('timestamp')
+            timestamp_str = None
+            if timestamp:
+                if hasattr(timestamp, 'iso_format'):
+                    timestamp_str = timestamp.iso_format()
+                elif isinstance(timestamp, str):
+                    timestamp_str = timestamp
+                elif hasattr(timestamp, 'get'):
+                    try:
+                        year = timestamp.get('year') or timestamp.get('Year') or datetime.now().year
+                        month = timestamp.get('month') or timestamp.get('Month') or 1
+                        day = timestamp.get('day') or timestamp.get('Day') or 1
+                        hour = timestamp.get('hour') or timestamp.get('Hour') or 0
+                        minute = timestamp.get('minute') or timestamp.get('Minute') or 0
+                        second = timestamp.get('second') or timestamp.get('Second') or 0
+                        dt = datetime(year, month, day, hour, minute, second)
+                        timestamp_str = dt.isoformat()
+                    except:
+                        pass
+            
+            formatted_interactions.append({
+                "interaction_id": i.get('interaction_id'),
+                "timestamp": timestamp_str,
+                "channel": i.get('channel'),
+                "sentiment": i.get('sentiment'),
+                "summary": i.get('summary'),
+                "direction": i.get('direction')
+            })
+        
+        # Get upcoming events
+        events_query = """
+        MATCH (event:Event)-[:RELATES_TO]->(person:Actor {actor_id: $person_id, kind: "person"})
+        WHERE event.date >= datetime()
+        RETURN event.event_id AS event_id,
+               event.type AS type,
+               event.title AS title,
+               event.date AS date,
+               event.end_date AS end_date,
+               event.location AS location
+        ORDER BY event.date ASC
+        LIMIT 10
+        """
+        
+        events = kg_client.execute_query(events_query, {"person_id": person_id})
+        formatted_events = []
+        for e in events:
+            date = e.get('date')
+            date_str = None
+            if date:
+                if hasattr(date, 'iso_format'):
+                    date_str = date.iso_format()
+                elif isinstance(date, str):
+                    date_str = date
+                elif hasattr(date, 'get'):
+                    try:
+                        year = date.get('year') or date.get('Year') or datetime.now().year
+                        month = date.get('month') or date.get('Month') or 1
+                        day = date.get('day') or date.get('Day') or 1
+                        hour = date.get('hour') or date.get('Hour') or 0
+                        minute = date.get('minute') or date.get('Minute') or 0
+                        second = date.get('second') or date.get('Second') or 0
+                        dt = datetime(year, month, day, hour, minute, second)
+                        date_str = dt.isoformat()
+                    except:
+                        pass
+            
+            formatted_events.append({
+                "event_id": e.get('event_id'),
+                "type": e.get('type'),
+                "title": e.get('title'),
+                "date": date_str,
+                "end_date": e.get('end_date'),
+                "location": e.get('location')
+            })
+        
+        # Get open tasks
+        tasks_query = """
+        MATCH (user:Actor {actor_id: $user_id, kind: "user"})-[:OWES_TASK]->(task:Task)-[:RELATES_TO]->(person:Actor {actor_id: $person_id, kind: "person"})
+        WHERE task.status = 'open'
+        RETURN task.task_id AS task_id,
+               task.description AS description,
+               task.due_date AS due_date,
+               task.status AS status
+        ORDER BY task.due_date ASC NULLS LAST
+        LIMIT 10
+        """
+        
+        tasks = kg_client.execute_query(tasks_query, {"user_id": user_id, "person_id": person_id})
+        formatted_tasks = []
+        for t in tasks:
+            due_date = t.get('due_date')
+            due_date_str = None
+            if due_date:
+                if hasattr(due_date, 'iso_format'):
+                    due_date_str = due_date.iso_format()
+                elif isinstance(due_date, str):
+                    due_date_str = due_date
+                elif hasattr(due_date, 'get'):
+                    try:
+                        year = due_date.get('year') or due_date.get('Year') or datetime.now().year
+                        month = due_date.get('month') or due_date.get('Month') or 1
+                        day = due_date.get('day') or due_date.get('Day') or 1
+                        hour = due_date.get('hour') or due_date.get('Hour') or 0
+                        minute = due_date.get('minute') or due_date.get('Minute') or 0
+                        second = due_date.get('second') or due_date.get('Second') or 0
+                        dt = datetime(year, month, day, hour, minute, second)
+                        due_date_str = dt.isoformat()
+                    except:
+                        pass
+            
+            formatted_tasks.append({
+                "task_id": t.get('task_id'),
+                "description": t.get('description'),
+                "due_date": due_date_str,
+                "status": t.get('status')
+            })
+        
+        # Get memories about this person
+        memories_query = """
+        MATCH (m:Memory)-[:ABOUT_ACTOR]->(person:Actor {actor_id: $person_id, kind: "person"})
+        RETURN m.memory_id AS memory_id,
+               m.kind AS kind,
+               m.content AS content,
+               m.created_at AS created_at,
+               m.salience_score AS salience_score
+        ORDER BY m.created_at DESC
+        LIMIT 10
+        """
+        
+        memories = kg_client.execute_query(memories_query, {"person_id": person_id})
+        formatted_memories = []
+        for m in memories:
+            created_at = m.get('created_at')
+            created_at_str = None
+            if created_at:
+                if hasattr(created_at, 'iso_format'):
+                    created_at_str = created_at.iso_format()
+                elif isinstance(created_at, str):
+                    created_at_str = created_at
+                elif hasattr(created_at, 'get'):
+                    try:
+                        year = created_at.get('year') or created_at.get('Year') or datetime.now().year
+                        month = created_at.get('month') or created_at.get('Month') or 1
+                        day = created_at.get('day') or created_at.get('Day') or 1
+                        hour = created_at.get('hour') or created_at.get('Hour') or 0
+                        minute = created_at.get('minute') or created_at.get('Minute') or 0
+                        second = created_at.get('second') or created_at.get('Second') or 0
+                        dt = datetime(year, month, day, hour, minute, second)
+                        created_at_str = dt.isoformat()
+                    except:
+                        pass
+            
+            formatted_memories.append({
+                "memory_id": m.get('memory_id'),
+                "kind": m.get('kind'),
+                "content": m.get('content'),
+                "created_at": created_at_str,
+                "salience_score": m.get('salience_score')
+            })
+        
+        # Combine labels and tags
+        labels = record.get('labels', []) or []
+        tags = record.get('tags', []) or []
+        all_tags = list(set(labels + tags))
+        
+        # Format last interaction
+        last_interaction = record.get('last_interaction_at')
+        last_interaction_str = None
+        if last_interaction:
+            if hasattr(last_interaction, 'iso_format'):
+                last_interaction_str = last_interaction.iso_format()
+            elif isinstance(last_interaction, str):
+                last_interaction_str = last_interaction
+            elif hasattr(last_interaction, 'get'):
+                try:
+                    year = last_interaction.get('year') or last_interaction.get('Year') or datetime.now().year
+                    month = last_interaction.get('month') or last_interaction.get('Month') or 1
+                    day = last_interaction.get('day') or last_interaction.get('Day') or 1
+                    hour = last_interaction.get('hour') or last_interaction.get('Hour') or 0
+                    minute = last_interaction.get('minute') or last_interaction.get('Minute') or 0
+                    second = last_interaction.get('second') or last_interaction.get('Second') or 0
+                    dt = datetime(year, month, day, hour, minute, second)
+                    last_interaction_str = dt.isoformat()
+                except:
+                    pass
+        
+        print(f"✅ [API] Found person details: {record.get('name')}")
+        print(f"   - {len(formatted_interactions)} interactions")
+        print(f"   - {len(formatted_events)} events")
+        print(f"   - {len(formatted_tasks)} tasks")
+        print(f"   - {len(formatted_memories)} memories")
+        print(f"{'='*80}\n")
+        
+        return {
+            "person_id": person_id,
+            "name": record.get('name', 'Unknown'),
+            "email": record.get('email'),
+            "location": record.get('location'),
+            "tags": all_tags,
+            "relationship_type": record.get('relationship_type', 'other'),
+            "relationship_strength": float(relationship_strength),
+            "last_interaction": last_interaction_str,
+            "ideal_cadence_days": record.get('ideal_cadence_days'),
+            "next_touchpoint_due_at": record.get('next_touchpoint_due_at'),
+            "interactions": formatted_interactions,
+            "events": formatted_events,
+            "tasks": formatted_tasks,
+            "memories": formatted_memories
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ [API] Error fetching person details: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={"error": str(e)}
+        )
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
