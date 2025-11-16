@@ -434,9 +434,111 @@ async def confirm_memory(request: ConfirmMemoryRequest):
 async def get_people(user_id: str):
     """
     List people and basic stats
+    
+    Returns all people the user has relationships with, including:
+    - person_id
+    - name
+    - last_interaction (most recent interaction timestamp)
+    - relationship_strength (computed from interactions)
+    - tags (labels and interests from Actor node)
     """
-    # TODO: Query Neo4j directly
-    return {"people": []}
+    try:
+        print(f"\n{'='*80}")
+        print(f"👥 [API] Fetching people for user: {user_id}")
+        print(f"{'='*80}\n")
+        
+        from shared.kg_client import KGClient
+        from quests.agents.relationship_analyst import RelationshipAnalyst
+        
+        kg_client = KGClient()
+        analyst = RelationshipAnalyst()
+        
+        # Query to get all people with their relationship info and last interaction
+        # First get all people with relationships
+        query = """
+        MATCH (user:Actor {actor_id: $user_id, kind: "user"})-[:HAS_RELATIONSHIP]->(rel:Relationship)-[:WITH]->(person:Actor {kind: "person"})
+        WITH person, rel
+        // Get the most recent interaction for each person
+        OPTIONAL MATCH (user:Actor {actor_id: $user_id, kind: "user"})<-[:INVOLVES]-(i:Interaction)-[:INVOLVES]->(person)
+        WHERE i.timestamp IS NOT NULL
+        WITH person, rel, i
+        ORDER BY person.actor_id, i.timestamp DESC
+        WITH person, rel, head(collect(i)) AS last_interaction
+        RETURN person.actor_id AS person_id,
+               person.name AS name,
+               COALESCE(rel.relationship_type, 'other') AS relationship_type,
+               COALESCE(rel.strength, 0.0) AS relationship_strength_from_rel,
+               last_interaction.timestamp AS last_interaction_timestamp,
+               COALESCE(person.labels, []) AS labels,
+               COALESCE(person.tags, []) AS tags
+        ORDER BY person.name
+        """
+        
+        results = kg_client.execute_query(query, {"user_id": user_id})
+        
+        people = []
+        for record in results:
+            person_id = record.get('person_id')
+            if not person_id:
+                continue
+            
+            # Compute fresh relationship strength using RelationshipAnalyst
+            relationship_strength = analyst.compute_relationship_strength(user_id, person_id)
+            
+            # If no computed strength, fall back to relationship node strength
+            if relationship_strength == 0.0:
+                relationship_strength = record.get('relationship_strength_from_rel', 0.0)
+            
+            # Combine labels and tags for the tags array
+            labels = record.get('labels', []) or []
+            tags = record.get('tags', []) or []
+            all_tags = list(set(labels + tags))  # Remove duplicates
+            
+            # Get last interaction timestamp
+            last_interaction = record.get('last_interaction_timestamp')
+            last_interaction_str = None
+            if last_interaction:
+                # Handle Neo4j datetime objects
+                if hasattr(last_interaction, 'iso_format'):
+                    last_interaction_str = last_interaction.iso_format()
+                elif isinstance(last_interaction, str):
+                    last_interaction_str = last_interaction
+                elif hasattr(last_interaction, 'get'):
+                    # Neo4j datetime dict structure
+                    try:
+                        year = last_interaction.get('year') or last_interaction.get('Year') or datetime.now().year
+                        month = last_interaction.get('month') or last_interaction.get('Month') or 1
+                        day = last_interaction.get('day') or last_interaction.get('Day') or 1
+                        hour = last_interaction.get('hour') or last_interaction.get('Hour') or 0
+                        minute = last_interaction.get('minute') or last_interaction.get('Minute') or 0
+                        second = last_interaction.get('second') or last_interaction.get('Second') or 0
+                        dt = datetime(year, month, day, hour, minute, second)
+                        last_interaction_str = dt.isoformat()
+                    except:
+                        pass
+            
+            person_data = {
+                "person_id": person_id,
+                "name": record.get('name', 'Unknown'),
+                "last_interaction": last_interaction_str,
+                "relationship_strength": float(relationship_strength),
+                "tags": all_tags
+            }
+            people.append(person_data)
+        
+        print(f"✅ [API] Found {len(people)} people")
+        print(f"{'='*80}\n")
+        
+        return {"people": people}
+        
+    except Exception as e:
+        print(f"❌ [API] Error fetching people: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={"error": str(e), "people": []}
+        )
 
 
 if __name__ == "__main__":
